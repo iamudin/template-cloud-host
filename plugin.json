@@ -1,0 +1,7 @@
+{
+  "title": "Template Cloud Host",
+  "description": "Modul untuk mengelola dan mendistribusikan daftar template ke instance CMS lainnya via API.",
+  "version": "v1.0.0",
+  "repository": "local/template-cloud-host",
+  "name": "template-cloud-host"
+}
