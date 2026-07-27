@@ -54,9 +54,15 @@
                             </div>
                         </div>
                     </div>
-                    <div class="form-group" id="price_container" style="display: {{ old('is_premium', $template->is_premium) ? 'block' : 'none' }};">
-                        <label for="price">Harga (Rp) <span class="text-danger">*</span></label>
-                        <input type="number" name="price" id="price" class="form-control" value="{{ old('price', $template->price) }}" min="0">
+                    <div class="row" id="price_container" style="display: {{ old('is_premium', $template->is_premium) ? 'flex' : 'none' }};">
+                        <div class="col-md-6 form-group">
+                            <label for="price">Harga Asli (Rp) <span class="text-danger">*</span></label>
+                            <input type="number" name="price" id="price" class="form-control" value="{{ old('price', $template->price) }}" min="0">
+                        </div>
+                        <div class="col-md-6 form-group">
+                            <label for="discount_price">Harga Diskon (Rp)</label>
+                            <input type="number" name="discount_price" id="discount_price" class="form-control" value="{{ old('discount_price', $template->discount_price) }}" placeholder="Misal: 99000 (Opsional)" min="0">
+                        </div>
                     </div>
                     <div class="form-group">
                         <label for="demo_url">Link Demo (Opsional)</label>

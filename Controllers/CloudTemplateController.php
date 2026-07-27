@@ -27,23 +27,40 @@ class CloudTemplateController extends Controller
 
     public function store(Request $request)
     {
-        $request->validate([
+        $rules = [
             'name' => 'required|string|max:255',
             'type' => 'required|in:template,plugin',
             'slug' => 'required|string|max:255|unique:cloud_templates,slug',
             'category' => 'nullable|string|max:255',
-            'thumbnail' => 'nullable|image|max:2048',
-            'zip_file' => 'required|file|mimes:zip|max:50000',
             'version' => 'nullable|string|max:50',
             'description' => 'nullable|string',
             'author' => 'nullable|string|max:255',
             'is_premium' => 'nullable|boolean',
             'price' => 'nullable|numeric|min:0',
             'demo_url' => 'nullable|url|max:255',
-            'screenshots.*' => 'nullable|image|max:2048'
-        ]);
+        ];
 
-        $template = CloudTemplate::create([
+        if ($request->hasFile('thumbnail')) {
+            $rules['thumbnail'] = 'nullable|image|max:2048';
+        } else {
+            $rules['thumbnail'] = 'nullable|string';
+        }
+
+        if ($request->hasFile('zip_file')) {
+            $rules['zip_file'] = 'required|file|mimes:zip|max:50000';
+        } else {
+            $rules['zip_file'] = 'required|string';
+        }
+
+        if ($request->hasFile('screenshots')) {
+            $rules['screenshots.*'] = 'nullable|image|max:2048';
+        } else {
+            $rules['screenshots.*'] = 'nullable|string';
+        }
+
+        $request->validate($rules);
+
+        $data = [
             'name' => $request->name,
             'type' => $request->type,
             'slug' => $request->slug,
@@ -54,37 +71,47 @@ class CloudTemplateController extends Controller
             'author' => $request->author,
             'is_premium' => $request->has('is_premium'),
             'price' => $request->price ?? 0,
+            'discount_price' => $request->discount_price ?? 0,
             'demo_url' => $request->demo_url,
-        ]);
+        ];
 
         if ($request->hasFile('thumbnail')) {
-            $template->addFile([
-                'file' => $request->file('thumbnail'),
-                'purpose' => 'thumbnail',
-                'random_name' => true,
-                'mime_type' => ['image/jpeg', 'image/png', 'image/jpg', 'image/webp']
-            ]);
+            $file = $request->file('thumbnail');
+            $fileName = time() . '_' . $file->getClientOriginalName();
+            $file->move(public_path('media'), $fileName);
+            $data['thumbnail'] = '/media/' . $fileName;
+        } elseif ($request->filled('thumbnail') && is_string($request->thumbnail)) {
+            $data['thumbnail'] = $request->thumbnail;
         }
 
         if ($request->hasFile('zip_file')) {
-            $template->addFile([
-                'file' => $request->file('zip_file'),
-                'purpose' => 'zip_file',
-                'random_name' => true,
-                'mime_type' => ['application/zip', 'application/x-zip-compressed']
-            ]);
+            $file = $request->file('zip_file');
+            $fileName = time() . '_' . $file->getClientOriginalName();
+            $file->move(public_path('media'), $fileName);
+            $data['zip_file'] = '/media/' . $fileName;
+        } elseif ($request->filled('zip_file') && is_string($request->zip_file)) {
+            $data['zip_file'] = $request->zip_file;
         }
 
         if ($request->hasFile('screenshots')) {
-            foreach ($request->file('screenshots') as $index => $screenshot) {
-                $template->addFile([
-                    'file' => $screenshot,
-                    'purpose' => 'screenshot',
-                    'child_id' => $index,
-                    'mime_type' => ['image/jpeg', 'image/png', 'image/jpg', 'image/webp']
-                ]);
+            $screenshotPaths = [];
+            foreach ($request->file('screenshots') as $screenshot) {
+                $fileName = time() . '_' . $screenshot->getClientOriginalName();
+                $screenshot->move(public_path('media'), $fileName);
+                $screenshotPaths[] = '/media/' . $fileName;
             }
+            $data['screenshots'] = $screenshotPaths;
+        } elseif ($request->has('screenshots') && is_array($request->screenshots)) {
+            $screenshotPaths = [];
+            foreach ($request->screenshots as $screenshot) {
+                if (is_string($screenshot)) {
+                    $screenshotPaths[] = $screenshot;
+                }
+            }
+            $data['screenshots'] = $screenshotPaths;
         }
+
+        $template = CloudTemplate::create($data);
 
         return redirect()->back()->with('success', 'Template berhasil diunggah.');
     }
@@ -98,16 +125,34 @@ class CloudTemplateController extends Controller
     public function update(Request $request, $id)
     {
         $template = CloudTemplate::findOrFail($id);
-        $request->validate([
+        $rules = [
             'name' => 'required|string|max:255',
             'type' => 'required|in:template,plugin',
             'slug' => 'required|string|max:255|unique:cloud_templates,slug,' . $template->id,
             'category' => 'nullable|string|max:255',
-            'thumbnail' => 'nullable|image',
-            'zip_file' => 'nullable|file|mimes:zip',
-        ]);
+        ];
 
-        $template->update([
+        if ($request->hasFile('thumbnail')) {
+            $rules['thumbnail'] = 'nullable|image';
+        } else {
+            $rules['thumbnail'] = 'nullable|string';
+        }
+
+        if ($request->hasFile('zip_file')) {
+            $rules['zip_file'] = 'nullable|file|mimes:zip';
+        } else {
+            $rules['zip_file'] = 'nullable|string';
+        }
+
+        if ($request->hasFile('screenshots')) {
+            $rules['screenshots.*'] = 'nullable|image';
+        } else {
+            $rules['screenshots.*'] = 'nullable|string';
+        }
+
+        $request->validate($rules);
+
+        $data = [
             'name' => $request->name,
             'type' => $request->type,
             'slug' => $request->slug,
@@ -117,49 +162,49 @@ class CloudTemplateController extends Controller
             'author' => $request->author,
             'is_premium' => $request->has('is_premium') ? true : false,
             'price' => $request->price ?? 0,
+            'discount_price' => $request->discount_price ?? 0,
             'demo_url' => $request->demo_url,
-        ]);
+        ];
 
         if ($request->hasFile('thumbnail')) {
-            $template->addFile([
-                'file' => $request->file('thumbnail'),
-                'purpose' => 'thumbnail',
-                'random_name' => true,
-                'mime_type' => ['image/jpeg', 'image/png', 'image/jpg', 'image/webp']
-            ]);
+            $file = $request->file('thumbnail');
+            $fileName = time() . '_' . $file->getClientOriginalName();
+            $file->move(public_path('media'), $fileName);
+            $data['thumbnail'] = '/media/' . $fileName;
+        } elseif ($request->filled('thumbnail') && is_string($request->thumbnail)) {
+            $data['thumbnail'] = $request->thumbnail;
         }
 
         if ($request->hasFile('zip_file')) {
-            $template->addFile([
-                'file' => $request->file('zip_file'),
-                'purpose' => 'zip_file',
-                'random_name' => true,
-                'mime_type' => ['application/zip', 'application/x-zip-compressed']
-            ]);
+            $file = $request->file('zip_file');
+            $fileName = time() . '_' . $file->getClientOriginalName();
+            $file->move(public_path('media'), $fileName);
+            $data['zip_file'] = '/media/' . $fileName;
+        } elseif ($request->filled('zip_file') && is_string($request->zip_file)) {
+            $data['zip_file'] = $request->zip_file;
         }
 
         if ($request->hasFile('screenshots')) {
-            // Remove existing screenshots first
-            $existingScreenshots = $template->files()->where('purpose', 'screenshot')->get();
-            foreach ($existingScreenshots as $file) {
-                $template->removeFileByPurposeAndChild('screenshot', $file->child_id);
+            $screenshotPaths = [];
+            foreach ($request->file('screenshots') as $screenshot) {
+                $fileName = time() . '_' . $screenshot->getClientOriginalName();
+                $screenshot->move(public_path('media'), $fileName);
+                $screenshotPaths[] = '/media/' . $fileName;
             }
-
-            foreach ($request->file('screenshots') as $index => $screenshot) {
-                $template->addFile([
-                    'file' => $screenshot,
-                    'purpose' => 'screenshot',
-                    'child_id' => $index,
-                    'random_name' => true,
-                    'mime_type' => ['image/jpeg', 'image/png', 'image/jpg', 'image/webp']
-                ]);
+            $data['screenshots'] = $screenshotPaths;
+        } elseif ($request->has('screenshots') && is_array($request->screenshots)) {
+            $screenshotPaths = [];
+            foreach ($request->screenshots as $screenshot) {
+                if (is_string($screenshot)) {
+                    $screenshotPaths[] = $screenshot;
+                }
             }
+            $data['screenshots'] = $screenshotPaths;
         } elseif ($request->has('remove_screenshots')) {
-            $existingScreenshots = $template->files()->where('purpose', 'screenshot')->get();
-            foreach ($existingScreenshots as $file) {
-                $template->removeFileByPurposeAndChild('screenshot', $file->child_id);
-            }
+            $data['screenshots'] = null;
         }
+
+        $template->update($data);
 
         return redirect()->route('template-cloud-host.index')->with('success', 'Template berhasil diupdate.');
     }
@@ -167,11 +212,6 @@ class CloudTemplateController extends Controller
     public function destroy($id)
     {
         $template = CloudTemplate::findOrFail($id);
-
-        foreach ($template->files as $file) {
-            $template->removeFileByPurposeAndChild($file->purpose, $file->child_id);
-        }
-
         $template->delete();
 
         return redirect()->back()->with('success', 'Template berhasil dihapus.');
@@ -189,6 +229,40 @@ class CloudTemplateController extends Controller
         $template = CloudTemplate::findOrFail($id);
         $template->update(['is_active' => !$template->is_active]);
         return redirect()->back()->with('success', 'Status template berhasil diubah.');
+    }
+
+    public function verifyPurchase(Request $request)
+    {
+        $apiKey = $request->input('api_key');
+        $slug = $request->input('slug');
+
+        if (!$apiKey || !$slug) {
+            return response()->json(['valid' => false, 'error' => 'API Key and Slug required'], 400);
+        }
+
+        $client = \App\Models\Plugins\TemplateCloudHost\CloudClient::where('api_key', $apiKey)->where('is_active', true)->first();
+        if (!$client) {
+            return response()->json(['valid' => false, 'error' => 'Unauthorized or API Key inactive'], 401);
+        }
+
+        $template = CloudTemplate::where('slug', $slug)->first();
+        if (!$template) {
+            return response()->json(['valid' => false, 'error' => 'Template not found'], 404);
+        }
+
+        if (!$template->is_premium) {
+            return response()->json(['valid' => true, 'is_premium' => false]);
+        }
+
+        $hasPurchased = \App\Models\Plugins\TemplateCloudHost\CloudPurchase::where('cloud_client_id', $client->id)
+            ->where('cloud_template_id', $template->id)
+            ->where('status', 'paid')
+            ->exists();
+
+        return response()->json([
+            'valid' => $hasPurchased,
+            'is_premium' => true,
+        ]);
     }
 
     public function fetchApi(Request $request)
@@ -251,6 +325,7 @@ class CloudTemplateController extends Controller
                 'author' => $template->author,
                 'is_premium' => $template->is_premium,
                 'price' => $template->price,
+                'discount_price' => $template->discount_price,
                 'demo_url' => $template->demo_url,
                 'is_purchased' => $isPurchased,
                 'checkout_url' => url("checkout/{$payload}"),
@@ -304,6 +379,7 @@ class CloudTemplateController extends Controller
             'author' => $template->author,
             'is_premium' => $template->is_premium,
             'price' => $template->price,
+            'discount_price' => $template->discount_price,
             'demo_url' => $template->demo_url,
             'is_purchased' => $isPurchased,
             'checkout_url' => url("checkout/{$payload}"),
@@ -344,19 +420,32 @@ class CloudTemplateController extends Controller
             }
         }
 
-        $zipFile = $template->files()->where('purpose', 'zip-file')->first();
-        if (!$zipFile) {
-            return response()->json(['error' => 'File not found in database'], 404);
+        // Handle URL based files (if it's an external link)
+        if ($template->zip_file && str_starts_with($template->zip_file, 'http')) {
+            return redirect($template->zip_file);
         }
 
-        $filePath = storage_path('app/' . ($zipFile->disk == 'public' ? 'public/' : '') . $zipFile->file_path);
+        $zipFile = $template->zip_file;
 
-        // Let's just use Storage facade
-        if (!\Illuminate\Support\Facades\Storage::disk($zipFile->disk)->exists($zipFile->file_path)) {
-            return response()->json(['error' => 'File not found on disk'], 404);
+        if ($zipFile) {
+            $filePath = media($zipFile)->path();
+            $fileName = $template->name . '-v' . $template->version . '.zip';
+            
+            // Check if file exists via Fileable media
+            if ($filePath && file_exists($filePath)) {
+                return response()->download($filePath, $fileName);
+            }
         }
 
-        return \Illuminate\Support\Facades\Storage::disk($zipFile->disk)->download($zipFile->file_path, $zipFile->file_name);
+        // Fallback for older uploads that used move() directly instead of Fileable trait
+        if ($template->zip_file) {
+            $fallbackPath = public_path(ltrim($template->zip_file, '/'));
+            if (file_exists($fallbackPath)) {
+                return response()->download($fallbackPath, $template->slug . '-v' . $template->version . '.zip');
+            }
+        }
+
+        return response()->json(['error' => 'File not found in database or disk'], 404);
     }
 
     public function registerClient(Request $request)
@@ -439,8 +528,8 @@ class CloudTemplateController extends Controller
 
         // If exists and pending, let's proactively check status from Midtrans
         if ($purchase && $purchase->status === 'pending' && $purchase->order_id) {
-            $serverKey = null;
-            $isProduction = false;
+            $serverKey = config('cloud.server_key');
+            $isProduction = config('cloud.is_production');
             $statusUrl = $isProduction ? 'https://api.midtrans.com/v2/' . $purchase->order_id . '/status' : 'https://api.sandbox.midtrans.com/v2/' . $purchase->order_id . '/status';
 
             try {
@@ -463,12 +552,14 @@ class CloudTemplateController extends Controller
         }
 
         // Find existing pending purchase or create new
+        $finalPrice = ($template->discount_price > 0) ? $template->discount_price : $template->price;
+
         if (!$purchase) {
             $purchase = \App\Models\Plugins\TemplateCloudHost\CloudPurchase::create([
                 'cloud_client_id' => $client->id,
                 'cloud_template_id' => $template->id,
                 'status' => 'pending',
-                'amount' => $template->price,
+                'amount' => $finalPrice,
                 'order_id' => 'TPL-' . $client->id . '-' . time()
             ]);
         }
@@ -480,8 +571,8 @@ class CloudTemplateController extends Controller
         }
 
         if (!$purchase->snap_token) {
-            $serverKey = null;
-            $isProduction = false;
+            $serverKey = config('cloud.server_key');
+            $isProduction = config('cloud.is_production');
             $baseUrl = $isProduction ? 'https://app.midtrans.com/snap/v1/transactions' : 'https://app.sandbox.midtrans.com/snap/v1/transactions';
 
             $response = \Illuminate\Support\Facades\Http::withBasicAuth($serverKey, '')
@@ -497,7 +588,7 @@ class CloudTemplateController extends Controller
                     'item_details' => [
                         [
                             'id' => $template->id,
-                            'price' => $template->price,
+                            'price' => $finalPrice,
                             'quantity' => 1,
                             'name' => ucfirst($template->type) . ': ' . substr($template->name, 0, 30)
                         ]
@@ -512,16 +603,16 @@ class CloudTemplateController extends Controller
             }
         }
 
-        $isProduction = false;
+        $isProduction = config('cloud.is_production');
         $snapUrl = $isProduction ? 'https://app.midtrans.com/snap/snap.js' : 'https://app.sandbox.midtrans.com/snap/snap.js';
-        $clientKey = env('MIDTRANS_CLIENT_KEY', null);
+        $clientKey = config('cloud.client_key');
 
         return view('template-cloud-host::checkout', compact('template', 'purchase', 'client', 'snapUrl', 'clientKey', 'returnUrl'));
     }
 
     public function midtransCallback(Request $request)
     {
-        $serverKey = env('MIDTRANS_SERVER_KEY', null);
+        $serverKey = config('cloud.server_key');
         $hashed = hash('sha512', $request->order_id . $request->status_code . $request->gross_amount . $serverKey);
 
         if ($hashed !== $request->signature_key) {
@@ -561,14 +652,14 @@ class CloudTemplateController extends Controller
             ->where('category', '!=', '')
             ->distinct()
             ->pluck('category');
-            
+
         // Because category can be comma separated, we might want to just return distinct strings directly.
         // If users input single categories per product, pluck is fine. 
         // If they enter "Desa, Sekolah", we split them and return unique.
         $parsedCategories = collect();
-        foreach($categories as $cat) {
+        foreach ($categories as $cat) {
             $parts = explode(',', $cat);
-            foreach($parts as $part) {
+            foreach ($parts as $part) {
                 $trimmed = trim($part);
                 if (!empty($trimmed)) {
                     $parsedCategories->push($trimmed);

@@ -32,9 +32,16 @@
         <h4 class="mb-1">{{ $template->name }}</h4>
         <p class="text-muted mb-4">{{ ucfirst($template->type) }} Premium</p>
 
-        <div class="d-flex justify-content-between mb-3 border-bottom pb-2">
+        <div class="d-flex justify-content-between align-items-center mb-3 border-bottom pb-2">
           <span class="text-muted">Total Harga</span>
-          <strong style="font-size: 1.5rem;">Rp {{ number_format($template->price, 0, ',', '.') }}</strong>
+          @if($template->discount_price > 0)
+              <div class="text-right">
+                  <del class="text-muted" style="font-size: 1rem;">Rp {{ number_format($template->price, 0, ',', '.') }}</del><br>
+                  <strong class="text-success" style="font-size: 1.5rem;">Rp {{ number_format($template->discount_price, 0, ',', '.') }}</strong>
+              </div>
+          @else
+              <strong style="font-size: 1.5rem;">Rp {{ number_format($template->price, 0, ',', '.') }}</strong>
+          @endif
         </div>
 
         <p class="text-muted small mb-4">Anda membeli lisensi untuk domain: <strong>{{ $client->domain }}</strong></p>

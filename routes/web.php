@@ -3,6 +3,11 @@
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Plugins\TemplateCloudHost\CloudTemplateController;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
+use Illuminate\Support\Facades\Config;
+
+if (file_exists(__DIR__ . '/../config/cloud.php')) {
+    Config::set('cloud', require __DIR__ . '/../config/cloud.php');
+}
 
 // Public API Routes
 Route::post('api/register-client', [CloudTemplateController::class, 'registerClient'])
@@ -10,6 +15,7 @@ Route::post('api/register-client', [CloudTemplateController::class, 'registerCli
 Route::get('api/fetch-template.json', [CloudTemplateController::class, 'fetchApi']);
 Route::get('api/fetch-categories.json', [CloudTemplateController::class, 'fetchCategoriesApi']);
 Route::get('api/template/{id}.json', [CloudTemplateController::class, 'fetchTemplateDetailApi']);
+Route::get('api/verify-purchase', [CloudTemplateController::class, 'verifyPurchase']);
 Route::get('api/download-template/{payload}', [CloudTemplateController::class, 'downloadTemplate']);
 Route::get('checkout/{payload}', [CloudTemplateController::class, 'checkoutPage']);
 Route::post('api/midtrans-callback', [CloudTemplateController::class, 'midtransCallback'])

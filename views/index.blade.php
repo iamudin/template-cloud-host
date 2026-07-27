@@ -78,7 +78,17 @@
                                                     -
                                                 @endif
                                             </td>
-                                            <td>{{ $template->is_premium ? 'Rp ' . number_format($template->price, 0, ',', '.') : '-' }}
+                                            <td>
+                                                @if($template->is_premium)
+                                                    @if($template->discount_price > 0)
+                                                        <del class="text-danger small">Rp {{ number_format($template->price, 0, ',', '.') }}</del><br>
+                                                        <span class="text-success font-weight-bold">Rp {{ number_format($template->discount_price, 0, ',', '.') }}</span>
+                                                    @else
+                                                        Rp {{ number_format($template->price, 0, ',', '.') }}
+                                                    @endif
+                                                @else
+                                                    -
+                                                @endif
                                             </td>
                                             <td>
                                                 <strong>{{ $template->paid_purchases_count ?? 0 }}</strong> terjual
@@ -143,7 +153,7 @@
                             <span aria-hidden="true">&times;</span>
                         </button>
                     </div>
-                    <div class="modal-body">
+                    <div class="modal-body" style="overflow:auto">
                         <div class="row">
                             <div class="col-md-4 form-group">
                                 <label for="name">Nama Produk <span class="text-danger">*</span></label>
@@ -195,10 +205,15 @@
                                 </div>
                             </div>
                         </div>
-                        <div class="form-group" id="price_container" style="display: none;">
-                            <label for="price">Harga (Rp) <span class="text-danger">*</span></label>
-                            <input type="number" name="price" id="price" class="form-control" placeholder="Misal: 150000"
-                                min="0">
+                        <div class="row" id="price_container" style="display: none;">
+                            <div class="col-md-6 form-group">
+                                <label for="price">Harga Asli (Rp) <span class="text-danger">*</span></label>
+                                <input type="number" name="price" id="price" class="form-control" placeholder="Misal: 150000" min="0">
+                            </div>
+                            <div class="col-md-6 form-group">
+                                <label for="discount_price">Harga Diskon (Rp)</label>
+                                <input type="number" name="discount_price" id="discount_price" class="form-control" placeholder="Misal: 99000 (Opsional)" min="0">
+                            </div>
                         </div>
                         <div class="form-group">
                             <label for="demo_url">Link Demo (Opsional)</label>
