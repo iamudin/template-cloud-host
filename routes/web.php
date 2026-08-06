@@ -34,6 +34,17 @@ add_route('admin', [
 ]);
 
 add_route('admin', [
+    'title' => 'Tambah Template Cloud',
+    'name' => 'template-cloud-host.create',
+    'icon' => 'fa-plus',
+    'path' => 'template-cloud-host/create',
+    'method' => 'get',
+    'function' => 'create',
+    'controller' => CloudTemplateController::class,
+    'show_in_sidebar' => false,
+]);
+
+add_route('admin', [
     'title' => 'Simpan Template Cloud',
     'name' => 'template-cloud-host.store',
     'icon' => 'fa-save',

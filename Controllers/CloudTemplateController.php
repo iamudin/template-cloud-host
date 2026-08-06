@@ -25,6 +25,11 @@ class CloudTemplateController extends Controller
         return view('template-cloud-host::index', compact('templates'));
     }
 
+    public function create()
+    {
+        return view('template-cloud-host::create');
+    }
+
     public function store(Request $request)
     {
         $rules = [

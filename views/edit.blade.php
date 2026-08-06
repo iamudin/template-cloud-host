@@ -34,7 +34,12 @@
                         </div>
                         <div class="col-md-6 form-group">
                             <label for="category">Kategori</label>
-                            <input type="text" name="category" id="category" class="form-control" value="{{ old('category', $template->category) }}" placeholder="Contoh: Sekolah, Desa, Profil Perusahaan, dll">
+                            <select name="category" id="category" class="form-control">
+                                <option value="">-- Pilih Kategori --</option>
+                                @foreach(['Sekolah', 'Desa', 'Kecamatan', 'Instansi', 'Blog', 'Masjid', 'Puskesmas', 'Rumah Sakit'] as $cat)
+                                    <option value="{{ $cat }}" {{ old('category', $template->category) == $cat ? 'selected' : '' }}>{{ $cat }}</option>
+                                @endforeach
+                            </select>
                         </div>
                     </div>
                     <div class="form-group">
