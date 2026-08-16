@@ -18,7 +18,7 @@ Route::get('api/template/{id}.json', [CloudTemplateController::class, 'fetchTemp
 Route::get('api/verify-purchase', [CloudTemplateController::class, 'verifyPurchase']);
 Route::get('api/download-template/{payload}', [CloudTemplateController::class, 'downloadTemplate']);
 Route::get('checkout/{payload}', [CloudTemplateController::class, 'checkoutPage']);
-Route::post('api/midtrans-callback', [CloudTemplateController::class, 'midtransCallback'])
+Route::post('api/payment-callback', [CloudTemplateController::class, 'aulaaCallback'])
     ->withoutMiddleware([VerifyCsrfToken::class]);
 
 // Admin Routes

@@ -19,7 +19,7 @@
       box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
     }
   </style>
-  <script type="text/javascript" src="{{ $snapUrl }}" data-client-key="{{ $clientKey }}"></script>
+
 </head>
 
 <body>
@@ -52,38 +52,14 @@
             <p class="mb-0 mt-2">Silakan kembali ke panel CMS Anda dan klik tombol <strong>Install Template</strong>.</p>
           </div>
         @else
-          <button id="pay-button" class="btn btn-primary btn-lg w-100">Bayar Sekarang</button>
-          <div id="result-message" class="mt-3"></div>
+          <a href="https://payment.aulaa.co/pay/{{ $purchase->snap_token }}" class="btn btn-primary btn-lg w-100">Bayar Sekarang</a>
         @endif
 
       </div>
     </div>
   </div>
 
-  @if($purchase->status !== 'paid')
-    <script type="text/javascript">
-      document.getElementById('pay-button').onclick = function () {
-        snap.pay('{{ $purchase->snap_token }}', {
-          onSuccess: function (result) {
-            document.getElementById('result-message').innerHTML = '<div class="alert alert-success">Pembayaran berhasil diproses! Mengarahkan kembali ke CMS Anda...</div>';
-            document.getElementById('pay-button').style.display = 'none';
-            setTimeout(() => {
-              window.location.reload();
-            }, 2000);
-          },
-          onPending: function (result) {
-            document.getElementById('result-message').innerHTML = '<div class="alert alert-warning">Menunggu pembayaran Anda!</div>';
-          },
-          onError: function (result) {
-            document.getElementById('result-message').innerHTML = '<div class="alert alert-danger">Pembayaran gagal!</div>';
-          },
-          onClose: function () {
-            console.log('customer closed the popup without finishing the payment');
-          }
-        });
-      };
-    </script>
-  @endif
+
 </body>
 
 </html>

@@ -531,27 +531,6 @@ class CloudTemplateController extends Controller
             ->where('cloud_template_id', $template->id)
             ->first();
 
-        // If exists and pending, let's proactively check status from Midtrans
-        if ($purchase && $purchase->status === 'pending' && $purchase->order_id) {
-            $serverKey = config('cloud.server_key');
-            $isProduction = config('cloud.is_production');
-            $statusUrl = $isProduction ? 'https://api.midtrans.com/v2/' . $purchase->order_id . '/status' : 'https://api.sandbox.midtrans.com/v2/' . $purchase->order_id . '/status';
-
-            try {
-                $statusResponse = \Illuminate\Support\Facades\Http::withBasicAuth($serverKey, '')->get($statusUrl);
-                if ($statusResponse->successful()) {
-                    $statusData = $statusResponse->json();
-                    if (isset($statusData['transaction_status']) && in_array($statusData['transaction_status'], ['capture', 'settlement'])) {
-                        $purchase->status = 'paid';
-                        $purchase->payment_method = $statusData['payment_type'] ?? null;
-                        $purchase->save();
-                    }
-                }
-            } catch (\Exception $e) {
-                // Ignore API fetch errors during page load
-            }
-        }
-
         if ($purchase && $purchase->status === 'paid') {
             return redirect($returnUrl)->with('success', 'Template sudah dibeli.');
         }
@@ -569,71 +548,59 @@ class CloudTemplateController extends Controller
             ]);
         }
 
-        // Generate Snap Token if not exists
-        if (strlen($purchase->order_id) > 50) {
-            $purchase->order_id = 'TPL-' . $client->id . '-' . time();
-            $purchase->save();
-        }
-
         if (!$purchase->snap_token) {
-            $serverKey = config('cloud.server_key');
-            $isProduction = config('cloud.is_production');
-            $baseUrl = $isProduction ? 'https://app.midtrans.com/snap/v1/transactions' : 'https://app.sandbox.midtrans.com/snap/v1/transactions';
+            $apiKey = config('cloud.api_key');
+            $baseUrl = 'https://api.aulaa.co/v1/payments';
 
-            $response = \Illuminate\Support\Facades\Http::withBasicAuth($serverKey, '')
+            $response = \Illuminate\Support\Facades\Http::withToken($apiKey)
                 ->post($baseUrl, [
-                    'transaction_details' => [
-                        'order_id' => $purchase->order_id,
-                        'gross_amount' => $purchase->amount,
-                    ],
-                    'customer_details' => [
-                        'first_name' => $client->domain,
-                        'email' => 'client@' . $client->domain,
-                    ],
-                    'item_details' => [
-                        [
-                            'id' => $template->id,
-                            'price' => $finalPrice,
-                            'quantity' => 1,
-                            'name' => ucfirst($template->type) . ': ' . substr($template->name, 0, 30)
-                        ]
-                    ]
+                    'order_id' => $purchase->order_id,
+                    'amount' => $purchase->amount,
+                    'redirect_url' => $returnUrl
                 ]);
 
             if ($response->successful()) {
-                $purchase->snap_token = $response->json('token');
+                $purchase->snap_token = $response->json('id');
                 $purchase->save();
             } else {
-                abort(500, 'Gagal terhubung ke Midtrans: ' . $response->body());
+                abort(500, 'Gagal terhubung ke Aulaa: ' . $response->body());
             }
         }
 
-        $isProduction = config('cloud.is_production');
-        $snapUrl = $isProduction ? 'https://app.midtrans.com/snap/snap.js' : 'https://app.sandbox.midtrans.com/snap/snap.js';
-        $clientKey = config('cloud.client_key');
-
-        return view('template-cloud-host::checkout', compact('template', 'purchase', 'client', 'snapUrl', 'clientKey', 'returnUrl'));
+        return view('template-cloud-host::checkout', compact('template', 'purchase', 'client', 'returnUrl'));
     }
 
-    public function midtransCallback(Request $request)
+    public function aulaaCallback(Request $request)
     {
-        $serverKey = config('cloud.server_key');
-        $hashed = hash('sha512', $request->order_id . $request->status_code . $request->gross_amount . $serverKey);
+        $raw = file_get_contents('php://input');
+        $sig = $request->header('X-Webhook-Signature', '');
+        $secret = config('cloud.webhook_secret');
 
-        if ($hashed !== $request->signature_key) {
-            return response()->json(['message' => 'Invalid signature'], 403);
+        if (!$secret) {
+            return response()->json(['message' => 'Webhook secret not configured'], 500);
         }
 
-        $purchase = \App\Models\Plugins\TemplateCloudHost\CloudPurchase::where('order_id', $request->order_id)->first();
+        $expected = hash_hmac('sha256', $raw, $secret);
+        if ($sig === '' || !hash_equals($expected, $sig)) {
+            return response()->json(['message' => 'Invalid signature'], 401);
+        }
+
+        $data = json_decode($raw, true);
+        if (!is_array($data) || empty($data['order_id']) || empty($data['status'])) {
+            return response()->json(['message' => 'Invalid payload'], 400);
+        }
+
+        $purchase = \App\Models\Plugins\TemplateCloudHost\CloudPurchase::where('order_id', $data['order_id'])->first();
         if (!$purchase) {
             return response()->json(['message' => 'Order not found'], 404);
         }
 
-        if ($request->transaction_status == 'capture' || $request->transaction_status == 'settlement') {
+        $status = strtoupper($data['status']);
+        if (in_array($status, ['PAID', 'SETTLED', 'SUCCESS'])) {
             $purchase->status = 'paid';
-            $purchase->payment_method = $request->payment_type;
+            $purchase->payment_method = $data['payment_method'] ?? 'aulaa';
             $purchase->save();
-        } else if ($request->transaction_status == 'cancel' || $request->transaction_status == 'deny' || $request->transaction_status == 'expire') {
+        } else if (in_array($status, ['EXPIRED', 'FAILED', 'CANCELLED'])) {
             $purchase->status = 'failed';
             $purchase->save();
         }
