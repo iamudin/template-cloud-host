@@ -9,6 +9,9 @@ use Illuminate\Support\Facades\Storage;
 
 class CloudTemplateController extends Controller
 {
+    /** Tagihan Aulaa berlaku 60 menit. Diberi jarak supaya pelanggan tidak diarahkan ke tagihan yang hampir habis. */
+    private const MENIT_TAGIHAN_DIPAKAI_LAGI = 50;
+
     public function index()
     {
         $templates = CloudTemplate::withCount([
@@ -435,7 +438,7 @@ class CloudTemplateController extends Controller
         if ($zipFile) {
             $filePath = media($zipFile)->path();
             $fileName = $template->name . '-v' . $template->version . '.zip';
-            
+
             // Check if file exists via Fileable media
             if ($filePath && file_exists($filePath)) {
                 return response()->download($filePath, $fileName);
@@ -526,45 +529,47 @@ class CloudTemplateController extends Controller
 
         $returnUrl = $request->query('return_url', $client->domain . '/admin_path/appearance/template-store');
 
-        // Check if already purchased
-        $purchase = \App\Models\Plugins\TemplateCloudHost\CloudPurchase::where('cloud_client_id', $client->id)
-            ->where('cloud_template_id', $template->id)
-            ->first();
+        $purchases = \App\Models\Plugins\TemplateCloudHost\CloudPurchase::where('cloud_client_id', $client->id)
+            ->where('cloud_template_id', $template->id);
 
-        if ($purchase && $purchase->status === 'paid') {
+        if ((clone $purchases)->where('status', 'paid')->exists()) {
             return redirect($returnUrl)->with('success', 'Template sudah dibeli.');
         }
 
-        // Find existing pending purchase or create new
-        $finalPrice = ($template->discount_price > 0) ? $template->discount_price : $template->price;
+        $finalPrice = (int) (($template->discount_price > 0) ? $template->discount_price : $template->price);
+
+        // Tagihan lama hanya dipakai lagi bila masih berlaku dan harganya belum berubah.
+        $purchase = (clone $purchases)->where('status', 'pending')
+            ->where('amount', $finalPrice)
+            ->whereNotNull('snap_token')
+            ->where('created_at', '>', now()->subMinutes(self::MENIT_TAGIHAN_DIPAKAI_LAGI))
+            ->latest('id')
+            ->first();
 
         if (!$purchase) {
+            // Setiap tagihan punya baris dan order_id sendiri. Baris lama sengaja tidak ditimpa,
+            // supaya pembayaran yang terlambat masuk untuk tagihan lama tetap dikenali webhook.
+            $orderId = 'TPL-' . $client->id . '-' . time() . '-' . \Illuminate\Support\Str::upper(\Illuminate\Support\Str::random(6));
+
+            $response = \Illuminate\Support\Facades\Http::withToken(config('cloud.api_key'))
+                ->post('https://api.aulaa.co/v1/payments', [
+                    'order_id' => $orderId,
+                    'amount' => $finalPrice,
+                    'redirect_url' => $returnUrl
+                ]);
+
+            if (!$response->successful() || !$response->json('id')) {
+                abort(500, 'Gagal terhubung ke Aulaa: ' . $response->body());
+            }
+
             $purchase = \App\Models\Plugins\TemplateCloudHost\CloudPurchase::create([
                 'cloud_client_id' => $client->id,
                 'cloud_template_id' => $template->id,
                 'status' => 'pending',
                 'amount' => $finalPrice,
-                'order_id' => 'TPL-' . $client->id . '-' . time()
+                'snap_token' => $response->json('id'),
+                'order_id' => $orderId
             ]);
-        }
-
-        if (!$purchase->snap_token) {
-            $apiKey = config('cloud.api_key');
-            $baseUrl = 'https://api.aulaa.co/v1/payments';
-
-            $response = \Illuminate\Support\Facades\Http::withToken($apiKey)
-                ->post($baseUrl, [
-                    'order_id' => $purchase->order_id,
-                    'amount' => $purchase->amount,
-                    'redirect_url' => $returnUrl
-                ]);
-
-            if ($response->successful()) {
-                $purchase->snap_token = $response->json('id');
-                $purchase->save();
-            } else {
-                abort(500, 'Gagal terhubung ke Aulaa: ' . $response->body());
-            }
         }
 
         return view('template-cloud-host::checkout', compact('template', 'purchase', 'client', 'returnUrl'));
@@ -572,7 +577,7 @@ class CloudTemplateController extends Controller
 
     public function aulaaCallback(Request $request)
     {
-        $raw = file_get_contents('php://input');
+        $raw = $request->getContent();
         $sig = $request->header('X-Webhook-Signature', '');
         $secret = config('cloud.webhook_secret');
 
@@ -596,13 +601,27 @@ class CloudTemplateController extends Controller
         }
 
         $status = strtoupper($data['status']);
+
+        if (isset($data['amount']) && (!is_numeric($data['amount']) || (float) $data['amount'] !== (float) $purchase->amount)) {
+            \Illuminate\Support\Facades\Log::warning('Webhook Aulaa ditolak karena nominalnya tidak cocok.', [
+                'order_id' => $purchase->order_id,
+                'status' => $status,
+                'nominal_tagihan' => (int) $purchase->amount,
+                'nominal_webhook' => $data['amount'],
+            ]);
+
+            return response()->json(['message' => 'Amount mismatch'], 422);
+        }
+
         if (in_array($status, ['PAID', 'SETTLED', 'SUCCESS'])) {
             $purchase->status = 'paid';
             $purchase->payment_method = $data['payment_method'] ?? 'aulaa';
             $purchase->save();
         } else if (in_array($status, ['EXPIRED', 'FAILED', 'CANCELLED'])) {
-            $purchase->status = 'failed';
-            $purchase->save();
+            // Syaratnya diperiksa database, supaya status lunas yang masuk bersamaan tidak tertimpa.
+            \App\Models\Plugins\TemplateCloudHost\CloudPurchase::whereKey($purchase->id)
+                ->where('status', '!=', 'paid')
+                ->update(['status' => 'failed']);
         }
 
         return response()->json(['message' => 'Success']);

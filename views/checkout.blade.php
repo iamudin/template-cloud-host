@@ -313,12 +313,10 @@
                 <div class="price-row">
                     <div class="price-label">Total Tagihan</div>
                     <div class="price-value-container">
-                        @if($template->discount_price > 0)
+                        @if($template->price > $purchase->amount)
                             <div class="price-original">Rp {{ number_format($template->price, 0, ',', '.') }}</div>
-                            <div class="price-final">Rp {{ number_format($template->discount_price, 0, ',', '.') }}</div>
-                        @else
-                            <div class="price-final">Rp {{ number_format($template->price, 0, ',', '.') }}</div>
                         @endif
+                        <div class="price-final">Rp {{ number_format($purchase->amount, 0, ',', '.') }}</div>
                     </div>
                 </div>
             </div>
