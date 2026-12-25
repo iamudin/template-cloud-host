@@ -299,7 +299,9 @@
     <div class="checkout-container">
         <!-- Thumbnail -->
         <div class="product-image-wrapper">
-            <img src="{{ $template->thumbnail_url }}" alt="{{ $template->name }}" class="product-image">
+            @if($template->thumbnail_url)
+                <img src="{{ $template->thumbnail_url }}" alt="{{ $template->name }}" class="product-image">
+            @endif
             <span class="badge">{{ ucfirst($template->type) }} Premium</span>
         </div>
 

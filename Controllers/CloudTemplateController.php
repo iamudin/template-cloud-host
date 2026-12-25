@@ -3,241 +3,21 @@
 namespace App\Http\Controllers\Plugins\TemplateCloudHost;
 
 use App\Http\Controllers\Controller;
+use App\Models\Plugins\TemplateCloudHost\CloudClient;
+use App\Models\Plugins\TemplateCloudHost\CloudInstall;
+use App\Models\Plugins\TemplateCloudHost\CloudPurchase;
 use App\Models\Plugins\TemplateCloudHost\CloudTemplate;
+use App\Models\Plugins\TemplateCloudHost\DomainProof;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Leazycms\Web\Support\SiteCategory;
 
+/** API untuk CMS klien, halaman pembayaran, dan webhook. Halaman admin ada di CloudAdminController. */
 class CloudTemplateController extends Controller
 {
     /** Tagihan Aulaa berlaku 60 menit. Diberi jarak supaya pelanggan tidak diarahkan ke tagihan yang hampir habis. */
     private const MENIT_TAGIHAN_DIPAKAI_LAGI = 50;
-
-    public function index()
-    {
-        $templates = CloudTemplate::withCount([
-            'purchases as paid_purchases_count' => function ($query) {
-                $query->where('status', 'paid');
-            }
-        ])
-            ->withSum([
-                'purchases as total_revenue' => function ($query) {
-                    $query->where('status', 'paid');
-                }
-            ], 'amount')
-            ->orderBy('created_at', 'desc')->get();
-        return view('template-cloud-host::index', compact('templates'));
-    }
-
-    public function create()
-    {
-        return view('template-cloud-host::create');
-    }
-
-    public function store(Request $request)
-    {
-        $rules = [
-            'name' => 'required|string|max:255',
-            'type' => 'required|in:template,plugin',
-            'slug' => 'required|string|max:255|unique:cloud_templates,slug',
-            'category' => 'nullable|string|max:255',
-            'version' => 'nullable|string|max:50',
-            'description' => 'nullable|string',
-            'author' => 'nullable|string|max:255',
-            'is_premium' => 'nullable|boolean',
-            'price' => 'nullable|numeric|min:0',
-            'demo_url' => 'nullable|url|max:255',
-        ];
-
-        if ($request->hasFile('thumbnail')) {
-            $rules['thumbnail'] = 'nullable|image|max:2048';
-        } else {
-            $rules['thumbnail'] = 'nullable|string';
-        }
-
-        if ($request->hasFile('zip_file')) {
-            $rules['zip_file'] = 'required|file|mimes:zip|max:50000';
-        } else {
-            $rules['zip_file'] = 'required|string';
-        }
-
-        if ($request->hasFile('screenshots')) {
-            $rules['screenshots.*'] = 'nullable|image|max:2048';
-        } else {
-            $rules['screenshots.*'] = 'nullable|string';
-        }
-
-        $request->validate($rules);
-
-        $data = [
-            'name' => $request->name,
-            'type' => $request->type,
-            'slug' => $request->slug,
-            'category' => $request->category,
-            'is_active' => true,
-            'version' => $request->version,
-            'description' => $request->description,
-            'author' => $request->author,
-            'is_premium' => $request->has('is_premium'),
-            'price' => $request->price ?? 0,
-            'discount_price' => $request->discount_price ?? 0,
-            'demo_url' => $request->demo_url,
-        ];
-
-        if ($request->hasFile('thumbnail')) {
-            $file = $request->file('thumbnail');
-            $fileName = time() . '_' . $file->getClientOriginalName();
-            $file->move(public_path('media'), $fileName);
-            $data['thumbnail'] = '/media/' . $fileName;
-        } elseif ($request->filled('thumbnail') && is_string($request->thumbnail)) {
-            $data['thumbnail'] = $request->thumbnail;
-        }
-
-        if ($request->hasFile('zip_file')) {
-            $file = $request->file('zip_file');
-            $fileName = time() . '_' . $file->getClientOriginalName();
-            $file->move(public_path('media'), $fileName);
-            $data['zip_file'] = '/media/' . $fileName;
-        } elseif ($request->filled('zip_file') && is_string($request->zip_file)) {
-            $data['zip_file'] = $request->zip_file;
-        }
-
-        if ($request->hasFile('screenshots')) {
-            $screenshotPaths = [];
-            foreach ($request->file('screenshots') as $screenshot) {
-                $fileName = time() . '_' . $screenshot->getClientOriginalName();
-                $screenshot->move(public_path('media'), $fileName);
-                $screenshotPaths[] = '/media/' . $fileName;
-            }
-            $data['screenshots'] = $screenshotPaths;
-        } elseif ($request->has('screenshots') && is_array($request->screenshots)) {
-            $screenshotPaths = [];
-            foreach ($request->screenshots as $screenshot) {
-                if (is_string($screenshot)) {
-                    $screenshotPaths[] = $screenshot;
-                }
-            }
-            $data['screenshots'] = $screenshotPaths;
-        }
-
-        $template = CloudTemplate::create($data);
-
-        return redirect()->back()->with('success', 'Template berhasil diunggah.');
-    }
-
-    public function edit($id)
-    {
-        $template = CloudTemplate::findOrFail($id);
-        return view('template-cloud-host::edit', compact('template'));
-    }
-
-    public function update(Request $request, $id)
-    {
-        $template = CloudTemplate::findOrFail($id);
-        $rules = [
-            'name' => 'required|string|max:255',
-            'type' => 'required|in:template,plugin',
-            'slug' => 'required|string|max:255|unique:cloud_templates,slug,' . $template->id,
-            'category' => 'nullable|string|max:255',
-        ];
-
-        if ($request->hasFile('thumbnail')) {
-            $rules['thumbnail'] = 'nullable|image';
-        } else {
-            $rules['thumbnail'] = 'nullable|string';
-        }
-
-        if ($request->hasFile('zip_file')) {
-            $rules['zip_file'] = 'nullable|file|mimes:zip';
-        } else {
-            $rules['zip_file'] = 'nullable|string';
-        }
-
-        if ($request->hasFile('screenshots')) {
-            $rules['screenshots.*'] = 'nullable|image';
-        } else {
-            $rules['screenshots.*'] = 'nullable|string';
-        }
-
-        $request->validate($rules);
-
-        $data = [
-            'name' => $request->name,
-            'type' => $request->type,
-            'slug' => $request->slug,
-            'category' => $request->category,
-            'version' => $request->version,
-            'description' => $request->description,
-            'author' => $request->author,
-            'is_premium' => $request->has('is_premium') ? true : false,
-            'price' => $request->price ?? 0,
-            'discount_price' => $request->discount_price ?? 0,
-            'demo_url' => $request->demo_url,
-        ];
-
-        if ($request->hasFile('thumbnail')) {
-            $file = $request->file('thumbnail');
-            $fileName = time() . '_' . $file->getClientOriginalName();
-            $file->move(public_path('media'), $fileName);
-            $data['thumbnail'] = '/media/' . $fileName;
-        } elseif ($request->filled('thumbnail') && is_string($request->thumbnail)) {
-            $data['thumbnail'] = $request->thumbnail;
-        }
-
-        if ($request->hasFile('zip_file')) {
-            $file = $request->file('zip_file');
-            $fileName = time() . '_' . $file->getClientOriginalName();
-            $file->move(public_path('media'), $fileName);
-            $data['zip_file'] = '/media/' . $fileName;
-        } elseif ($request->filled('zip_file') && is_string($request->zip_file)) {
-            $data['zip_file'] = $request->zip_file;
-        }
-
-        if ($request->hasFile('screenshots')) {
-            $screenshotPaths = [];
-            foreach ($request->file('screenshots') as $screenshot) {
-                $fileName = time() . '_' . $screenshot->getClientOriginalName();
-                $screenshot->move(public_path('media'), $fileName);
-                $screenshotPaths[] = '/media/' . $fileName;
-            }
-            $data['screenshots'] = $screenshotPaths;
-        } elseif ($request->has('screenshots') && is_array($request->screenshots)) {
-            $screenshotPaths = [];
-            foreach ($request->screenshots as $screenshot) {
-                if (is_string($screenshot)) {
-                    $screenshotPaths[] = $screenshot;
-                }
-            }
-            $data['screenshots'] = $screenshotPaths;
-        } elseif ($request->has('remove_screenshots')) {
-            $data['screenshots'] = null;
-        }
-
-        $template->update($data);
-
-        return redirect()->route('template-cloud-host.index')->with('success', 'Template berhasil diupdate.');
-    }
-
-    public function destroy($id)
-    {
-        $template = CloudTemplate::findOrFail($id);
-        $template->delete();
-
-        return redirect()->back()->with('success', 'Template berhasil dihapus.');
-    }
-
-    public function history($id)
-    {
-        $template = CloudTemplate::findOrFail($id);
-        $purchases = $template->purchases()->with('client')->orderBy('created_at', 'desc')->get();
-        return view('template-cloud-host::history', compact('template', 'purchases'));
-    }
-
-    public function toggleActive($id)
-    {
-        $template = CloudTemplate::findOrFail($id);
-        $template->update(['is_active' => !$template->is_active]);
-        return redirect()->back()->with('success', 'Status template berhasil diubah.');
-    }
 
     public function verifyPurchase(Request $request)
     {
@@ -248,7 +28,7 @@ class CloudTemplateController extends Controller
             return response()->json(['valid' => false, 'error' => 'API Key and Slug required'], 400);
         }
 
-        $client = \App\Models\Plugins\TemplateCloudHost\CloudClient::where('api_key', $apiKey)->where('is_active', true)->first();
+        $client = CloudClient::fromKey($apiKey);
         if (!$client) {
             return response()->json(['valid' => false, 'error' => 'Unauthorized or API Key inactive'], 401);
         }
@@ -262,7 +42,7 @@ class CloudTemplateController extends Controller
             return response()->json(['valid' => true, 'is_premium' => false]);
         }
 
-        $hasPurchased = \App\Models\Plugins\TemplateCloudHost\CloudPurchase::where('cloud_client_id', $client->id)
+        $hasPurchased = CloudPurchase::where('cloud_client_id', $client->id)
             ->where('cloud_template_id', $template->id)
             ->where('status', 'paid')
             ->exists();
@@ -279,7 +59,7 @@ class CloudTemplateController extends Controller
         if (!$apiKey) {
             return response()->json(['error' => 'API Key required'], 401);
         }
-        $client = \App\Models\Plugins\TemplateCloudHost\CloudClient::where('api_key', $apiKey)->where('is_active', true)->first();
+        $client = CloudClient::fromKey($apiKey);
         if (!$client) {
             return response()->json(['error' => 'Unauthorized or API Key inactive'], 401);
         }
@@ -292,10 +72,6 @@ class CloudTemplateController extends Controller
             $query->where('type', 'template');
         }
 
-        if ($request->has('category') && $request->category) {
-            $query->where('category', $request->category);
-        }
-
         if ($request->has('search') && $request->search) {
             $query->where(function ($q) use ($request) {
                 $q->where('name', 'like', '%' . $request->search . '%')
@@ -303,10 +79,17 @@ class CloudTemplateController extends Controller
             });
         }
 
-        $templates = $query->get()->map(function ($template) use ($apiKey, $client) {
+        $templates = $query->get();
+        if ($request->filled('category') && is_string($request->category)) {
+            // Satu template boleh punya dua kategori, misalnya "Desa, Sekolah". CMS lama masih mengirim nama lama.
+            $wanted = array_map('mb_strtolower', SiteCategory::split($request->category));
+            $templates = $templates->filter(fn ($template) => array_intersect($wanted, array_map('mb_strtolower', SiteCategory::split($template->category))))->values();
+        }
+
+        $templates = $templates->map(function ($template) use ($apiKey, $client) {
             $isPurchased = false;
             if ($template->is_premium) {
-                $purchase = \App\Models\Plugins\TemplateCloudHost\CloudPurchase::where('cloud_client_id', $client->id)
+                $purchase = CloudPurchase::where('cloud_client_id', $client->id)
                     ->where('cloud_template_id', $template->id)
                     ->where('status', 'paid')
                     ->first();
@@ -324,7 +107,7 @@ class CloudTemplateController extends Controller
                 'name' => $template->name,
                 'type' => $template->type,
                 'slug' => $template->slug ?? \Illuminate\Support\Str::slug($template->name),
-                'category' => $template->category,
+                'category' => implode(', ', SiteCategory::split($template->category)) ?: null,
                 'thumbnail' => $template->thumbnail_url,
                 'screenshots' => $template->screenshots_urls,
                 'url' => url("api/download-template/{$payload}"),
@@ -349,7 +132,7 @@ class CloudTemplateController extends Controller
         if (!$apiKey) {
             return response()->json(['error' => 'API Key required'], 401);
         }
-        $client = \App\Models\Plugins\TemplateCloudHost\CloudClient::where('api_key', $apiKey)->where('is_active', true)->first();
+        $client = CloudClient::fromKey($apiKey);
         if (!$client) {
             return response()->json(['error' => 'Unauthorized or API Key inactive'], 401);
         }
@@ -361,7 +144,7 @@ class CloudTemplateController extends Controller
 
         $isPurchased = false;
         if ($template->is_premium) {
-            $purchase = \App\Models\Plugins\TemplateCloudHost\CloudPurchase::where('cloud_client_id', $client->id)
+            $purchase = CloudPurchase::where('cloud_client_id', $client->id)
                 ->where('cloud_template_id', $template->id)
                 ->where('status', 'paid')
                 ->first();
@@ -378,7 +161,7 @@ class CloudTemplateController extends Controller
             'id' => $template->id,
             'name' => $template->name,
             'slug' => $template->slug ?? \Illuminate\Support\Str::slug($template->name),
-            'category' => $template->category,
+            'category' => implode(', ', SiteCategory::split($template->category)) ?: null,
             'thumbnail' => $template->thumbnail_url,
             'screenshots' => $template->screenshots_urls,
             'url' => url("api/download-template/{$payload}"),
@@ -407,7 +190,7 @@ class CloudTemplateController extends Controller
         if (!$apiKey) {
             return response()->json(['error' => 'API Key required'], 401);
         }
-        $client = \App\Models\Plugins\TemplateCloudHost\CloudClient::where('api_key', $apiKey)->where('is_active', true)->first();
+        $client = CloudClient::fromKey($apiKey);
         if (!$client) {
             return response()->json(['error' => 'Unauthorized or API Key inactive'], 401);
         }
@@ -418,7 +201,7 @@ class CloudTemplateController extends Controller
         }
 
         if ($template->is_premium) {
-            $purchase = \App\Models\Plugins\TemplateCloudHost\CloudPurchase::where('cloud_client_id', $client->id)
+            $purchase = CloudPurchase::where('cloud_client_id', $client->id)
                 ->where('cloud_template_id', $template->id)
                 ->where('status', 'paid')
                 ->first();
@@ -428,28 +211,30 @@ class CloudTemplateController extends Controller
             }
         }
 
-        // Handle URL based files (if it's an external link)
-        if ($template->zip_file && str_starts_with($template->zip_file, 'http')) {
-            return redirect($template->zip_file);
-        }
-
         $zipFile = $template->zip_file;
+        $fileName = $template->slug . '-v' . ltrim((string) $template->version, 'vV') . '.zip';
+
+        if ($zipFile && str_starts_with($zipFile, 'http')) {
+            CloudInstall::record($client, $template, $request->ip());
+
+            return redirect($zipFile);
+        }
 
         if ($zipFile) {
-            $filePath = media($zipFile)->path();
-            $fileName = $template->name . '-v' . $template->version . '.zip';
+            // Berkas dari Media Manager bisa berada di disk lokal maupun S3/R2
+            $media = media($zipFile);
+            if ($media->isExists() && Storage::disk($media->disk())->exists($media->getData()->file_path)) {
+                CloudInstall::record($client, $template, $request->ip());
 
-            // Check if file exists via Fileable media
-            if ($filePath && file_exists($filePath)) {
-                return response()->download($filePath, $fileName);
+                return Storage::disk($media->disk())->download($media->getData()->file_path, $fileName);
             }
-        }
 
-        // Fallback for older uploads that used move() directly instead of Fileable trait
-        if ($template->zip_file) {
-            $fallbackPath = public_path(ltrim($template->zip_file, '/'));
-            if (file_exists($fallbackPath)) {
-                return response()->download($fallbackPath, $template->slug . '-v' . $template->version . '.zip');
+            // Unggahan lama yang langsung disimpan di folder public
+            $publicPath = public_path(ltrim($zipFile, '/'));
+            if (is_file($publicPath)) {
+                CloudInstall::record($client, $template, $request->ip());
+
+                return response()->download($publicPath, $fileName);
             }
         }
 
@@ -459,48 +244,52 @@ class CloudTemplateController extends Controller
     public function registerClient(Request $request)
     {
         $request->validate([
-            'domain' => 'required|string',
+            'domain' => ['required', 'string', 'max:191', 'regex:#^(https?://)?[a-z0-9._-]+(:\d{1,5})?(/[\w./-]*)?$#i'],
+            'proof' => ['nullable', 'string', 'regex:/^[A-Za-z0-9]{40}$/'],
         ]);
 
         $domain = $request->domain;
-        $client = \App\Models\Plugins\TemplateCloudHost\CloudClient::where('domain', $domain)->first();
+        $client = CloudClient::where('domain', $domain)->first();
+        $proven = $request->filled('proof') && DomainProof::check($domain, $request->proof);
 
         if (!$client) {
-            $client = \App\Models\Plugins\TemplateCloudHost\CloudClient::create([
+            $client = new CloudClient([
                 'domain' => $domain,
-                'api_key' => \Illuminate\Support\Str::random(32),
-                'server_ip' => $request->input('server_ip'),
-                'php_version' => $request->input('php_version'),
-                'os' => $request->input('os'),
-                'user_agent' => $request->header('User-Agent'),
+                'api_key' => Str::random(32),
+                'server_ip' => $this->info($request, 'server_ip'),
+                'php_version' => $this->info($request, 'php_version'),
+                'os' => $this->info($request, 'os'),
+                'user_agent' => Str::limit((string) $request->userAgent(), 500, ''),
                 'is_active' => true,
             ]);
+            $client->markVerified($proven);
+            $client->save();
+        } elseif ($proven) {
+            // Key yang terbit sebelum domainnya terbukti mungkin dipegang orang lain, jadi diganti
+            if (!$client->verified_at) {
+                $client->api_key = Str::random(32);
+            }
+            $client->markVerified(true);
+            $client->save();
+        } elseif (!DomainProof::isLocal($domain) || $client->purchases()->where('status', 'paid')->exists()) {
+            // Domain lokal tidak bisa diperiksa dari sini. Key-nya tetap diberikan selama belum memuat lisensi berbayar.
+            return response()->json([
+                'message' => 'Domain ini sudah terdaftar dan kepemilikannya belum bisa dibuktikan. Perbarui LeazyCMS ke versi terbaru dan pastikan situs bisa dibuka dari internet, atau minta API key ke pengelola toko.',
+            ], 403);
         }
 
         return response()->json([
             'api_key' => $client->api_key,
-            'message' => 'Registered successfully'
+            'message' => 'Registered successfully',
         ]);
     }
 
-    public function clientsIndex()
+    /** Keterangan server dari klien; hanya untuk ditampilkan ke admin. */
+    private function info(Request $request, string $field): ?string
     {
-        $clients = \App\Models\Plugins\TemplateCloudHost\CloudClient::orderBy('created_at', 'desc')->get();
-        return view('template-cloud-host::clients', compact('clients'));
-    }
+        $value = $request->input($field);
 
-    public function toggleClient($id)
-    {
-        $client = \App\Models\Plugins\TemplateCloudHost\CloudClient::findOrFail($id);
-        $client->update(['is_active' => !$client->is_active]);
-        return redirect()->back()->with('success', 'Status klien berhasil diubah.');
-    }
-
-    public function destroyClient($id)
-    {
-        $client = \App\Models\Plugins\TemplateCloudHost\CloudClient::findOrFail($id);
-        $client->delete();
-        return redirect()->back()->with('success', 'Klien berhasil dihapus.');
+        return is_string($value) && $value !== '' ? Str::limit($value, 100, '') : null;
     }
 
     public function checkoutPage(Request $request, $payload)
@@ -517,7 +306,7 @@ class CloudTemplateController extends Controller
             abort(401, 'API Key required');
         }
 
-        $client = \App\Models\Plugins\TemplateCloudHost\CloudClient::where('api_key', $apiKey)->where('is_active', true)->first();
+        $client = CloudClient::fromKey($apiKey);
         if (!$client) {
             abort(401, 'Unauthorized or API Key inactive');
         }
@@ -529,7 +318,7 @@ class CloudTemplateController extends Controller
 
         $returnUrl = $request->query('return_url', $client->domain . '/admin_path/appearance/template-store');
 
-        $purchases = \App\Models\Plugins\TemplateCloudHost\CloudPurchase::where('cloud_client_id', $client->id)
+        $purchases = CloudPurchase::where('cloud_client_id', $client->id)
             ->where('cloud_template_id', $template->id);
 
         if ((clone $purchases)->where('status', 'paid')->exists()) {
@@ -562,7 +351,7 @@ class CloudTemplateController extends Controller
                 abort(500, 'Gagal terhubung ke Aulaa: ' . $response->body());
             }
 
-            $purchase = \App\Models\Plugins\TemplateCloudHost\CloudPurchase::create([
+            $purchase = CloudPurchase::create([
                 'cloud_client_id' => $client->id,
                 'cloud_template_id' => $template->id,
                 'status' => 'pending',
@@ -595,7 +384,7 @@ class CloudTemplateController extends Controller
             return response()->json(['message' => 'Invalid payload'], 400);
         }
 
-        $purchase = \App\Models\Plugins\TemplateCloudHost\CloudPurchase::where('order_id', $data['order_id'])->first();
+        $purchase = CloudPurchase::where('order_id', $data['order_id'])->first();
         if (!$purchase) {
             return response()->json(['message' => 'Order not found'], 404);
         }
@@ -619,7 +408,7 @@ class CloudTemplateController extends Controller
             $purchase->save();
         } else if (in_array($status, ['EXPIRED', 'FAILED', 'CANCELLED'])) {
             // Syaratnya diperiksa database, supaya status lunas yang masuk bersamaan tidak tertimpa.
-            \App\Models\Plugins\TemplateCloudHost\CloudPurchase::whereKey($purchase->id)
+            CloudPurchase::whereKey($purchase->id)
                 ->where('status', '!=', 'paid')
                 ->update(['status' => 'failed']);
         }
@@ -630,7 +419,7 @@ class CloudTemplateController extends Controller
     public function fetchCategoriesApi(Request $request)
     {
         $apiKey = $request->api_key;
-        $client = \App\Models\Plugins\TemplateCloudHost\CloudClient::where('api_key', $apiKey)->where('is_active', true)->first();
+        $client = CloudClient::fromKey($apiKey);
 
         if (!$client) {
             return response()->json(['error' => 'Invalid or inactive API Key'], 401);
@@ -638,26 +427,12 @@ class CloudTemplateController extends Controller
 
         $type = $request->type ?? 'template';
 
-        $categories = \App\Models\Plugins\TemplateCloudHost\CloudTemplate::where('type', $type)
+        $categories = CloudTemplate::where('type', $type)
             ->whereNotNull('category')
             ->where('category', '!=', '')
             ->distinct()
             ->pluck('category');
 
-        // Because category can be comma separated, we might want to just return distinct strings directly.
-        // If users input single categories per product, pluck is fine. 
-        // If they enter "Desa, Sekolah", we split them and return unique.
-        $parsedCategories = collect();
-        foreach ($categories as $cat) {
-            $parts = explode(',', $cat);
-            foreach ($parts as $part) {
-                $trimmed = trim($part);
-                if (!empty($trimmed)) {
-                    $parsedCategories->push($trimmed);
-                }
-            }
-        }
-
-        return response()->json($parsedCategories->unique()->values()->toArray());
+        return response()->json($categories->flatMap(fn ($names) => SiteCategory::split($names))->unique()->values());
     }
 }

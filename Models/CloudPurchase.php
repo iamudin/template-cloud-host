@@ -9,6 +9,8 @@ class CloudPurchase extends Model
 {
     use HasFactory;
 
+    public const STATUSES = ['paid' => 'Lunas', 'pending' => 'Menunggu pembayaran', 'failed' => 'Gagal'];
+
     protected $table = 'cloud_purchases';
 
     protected $fillable = [

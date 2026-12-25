@@ -34,7 +34,7 @@ class CloudTemplate extends Model
             }
             return asset(ltrim($this->thumbnail, '/'));
         }
-        return 'https://via.placeholder.com/300x200?text=No+Image';
+        return null;
     }
 
     public function getZipUrlAttribute()
@@ -65,6 +65,11 @@ class CloudTemplate extends Model
 
     public function purchases()
     {
-        return $this->hasMany(\App\Models\Plugins\TemplateCloudHost\CloudPurchase::class, 'cloud_template_id', 'id');
+        return $this->hasMany(CloudPurchase::class, 'cloud_template_id');
+    }
+
+    public function installs()
+    {
+        return $this->hasMany(CloudInstall::class, 'cloud_template_id');
     }
 }

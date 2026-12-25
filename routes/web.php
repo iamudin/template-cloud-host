@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Plugins\TemplateCloudHost\CloudTemplateController;
+use App\Http\Controllers\Plugins\TemplateCloudHost\CloudAdminController;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Support\Facades\Config;
 
@@ -11,6 +12,7 @@ if (file_exists(__DIR__ . '/../config/cloud.php')) {
 
 // Public API Routes
 Route::post('api/register-client', [CloudTemplateController::class, 'registerClient'])
+    ->middleware('throttle:10,1')
     ->withoutMiddleware([VerifyCsrfToken::class]);
 Route::get('api/fetch-template.json', [CloudTemplateController::class, 'fetchApi']);
 Route::get('api/fetch-categories.json', [CloudTemplateController::class, 'fetchCategoriesApi']);
@@ -21,124 +23,32 @@ Route::get('checkout/{payload}', [CloudTemplateController::class, 'checkoutPage'
 Route::post('api/payment-callback', [CloudTemplateController::class, 'aulaaCallback'])
     ->withoutMiddleware([VerifyCsrfToken::class]);
 
-// Admin Routes
-add_route('admin', [
-    'title' => 'Kelola Template Cloud',
-    'name' => 'template-cloud-host.index',
-    'icon' => 'fa-cloud-upload-alt',
-    'path' => 'template-cloud-host',
-    'method' => 'get',
-    'function' => 'index',
-    'controller' => CloudTemplateController::class,
-    'show_in_sidebar' => true,
-]);
-
-add_route('admin', [
-    'title' => 'Tambah Template Cloud',
-    'name' => 'template-cloud-host.create',
-    'icon' => 'fa-plus',
-    'path' => 'template-cloud-host/create',
-    'method' => 'get',
-    'function' => 'create',
-    'controller' => CloudTemplateController::class,
-    'show_in_sidebar' => false,
-]);
-
-add_route('admin', [
-    'title' => 'Simpan Template Cloud',
-    'name' => 'template-cloud-host.store',
-    'icon' => 'fa-save',
-    'path' => 'template-cloud-host/store',
-    'method' => 'post',
-    'function' => 'store',
-    'controller' => CloudTemplateController::class,
-    'show_in_sidebar' => false,
-]);
-
-add_route('admin', [
-    'title' => 'Edit Template Cloud',
-    'name' => 'template-cloud-host.edit',
-    'icon' => 'fa-edit',
-    'path' => 'template-cloud-host/{id}/edit',
-    'method' => 'get',
-    'function' => 'edit',
-    'controller' => CloudTemplateController::class,
-    'show_in_sidebar' => false,
-]);
-
-add_route('admin', [
-    'title' => 'Update Template Cloud',
-    'name' => 'template-cloud-host.update',
-    'icon' => 'fa-save',
-    'path' => 'template-cloud-host/{id}/update',
-    'method' => 'post',
-    'function' => 'update',
-    'controller' => CloudTemplateController::class,
-    'show_in_sidebar' => false,
-]);
-
-add_route('admin', [
-    'title' => 'History Pembelian Template Cloud',
-    'name' => 'template-cloud-host.history',
-    'icon' => 'fa-history',
-    'path' => 'template-cloud-host/{id}/history',
-    'method' => 'get',
-    'function' => 'history',
-    'controller' => CloudTemplateController::class,
-    'show_in_sidebar' => false,
-]);
-
-add_route('admin', [
-    'title' => 'Toggle Active Template Cloud',
-    'name' => 'template-cloud-host.toggle',
-    'icon' => 'fa-toggle-on',
-    'path' => 'template-cloud-host/{id}/toggle',
-    'method' => 'post',
-    'function' => 'toggleActive',
-    'controller' => CloudTemplateController::class,
-    'show_in_sidebar' => false,
-]);
-
-add_route('admin', [
-    'title' => 'Hapus Template Cloud',
-    'name' => 'template-cloud-host.destroy',
-    'icon' => 'fa-trash',
-    'path' => 'template-cloud-host/{id}/destroy',
-    'method' => 'delete',
-    'function' => 'destroy',
-    'controller' => CloudTemplateController::class,
-    'show_in_sidebar' => false,
-]);
-
-add_route('admin', [
-    'title' => 'Klien CMS',
-    'name' => 'template-cloud-host.clients',
-    'icon' => 'fa-users',
-    'path' => 'template-cloud-host/clients',
-    'method' => 'get',
-    'function' => 'clientsIndex',
-    'controller' => CloudTemplateController::class,
-    'show_in_sidebar' => true,
-]);
-
-add_route('admin', [
-    'title' => 'Toggle Active Klien CMS',
-    'name' => 'template-cloud-host.clients.toggle',
-    'icon' => 'fa-toggle-on',
-    'path' => 'template-cloud-host/clients/{id}/toggle',
-    'method' => 'post',
-    'function' => 'toggleClient',
-    'controller' => CloudTemplateController::class,
-    'show_in_sidebar' => false,
-]);
-
-add_route('admin', [
-    'title' => 'Hapus Klien CMS',
-    'name' => 'template-cloud-host.clients.destroy',
-    'icon' => 'fa-trash',
-    'path' => 'template-cloud-host/clients/{id}/destroy',
-    'method' => 'delete',
-    'function' => 'destroyClient',
-    'controller' => CloudTemplateController::class,
-    'show_in_sidebar' => false,
-]);
+// Halaman admin: [judul, nama rute, ikon, path, method, fungsi, tampil di menu samping]
+foreach ([
+    ['Produk Cloud', 'index', 'fa-cloud-upload-alt', '', 'get', 'index', true],
+    ['Data Produk', 'data', 'fa-table', '/data', 'post', 'data', false],
+    ['Tambah Produk', 'create', 'fa-plus', '/create', 'get', 'create', false],
+    ['Simpan Produk', 'store', 'fa-save', '/store', 'post', 'store', false],
+    ['Klien CMS', 'clients', 'fa-users', '/clients', 'get', 'clients', true],
+    ['Data Klien', 'clients.data', 'fa-table', '/clients/data', 'post', 'clientsData', false],
+    ['Ubah Status Klien', 'clients.toggle', 'fa-toggle-on', '/clients/{id}/toggle', 'post', 'toggleClient', false],
+    ['Hapus Klien', 'clients.destroy', 'fa-trash', '/clients/{id}/destroy', 'delete', 'destroyClient', false],
+    ['Riwayat', 'activity', 'fa-history', '/history', 'get', 'activity', true],
+    ['Data Riwayat', 'activity.data', 'fa-table', '/history/data', 'post', 'activityData', false],
+    ['Edit Produk', 'edit', 'fa-edit', '/{id}/edit', 'get', 'edit', false],
+    ['Perbarui Produk', 'update', 'fa-save', '/{id}/update', 'post', 'update', false],
+    ['Riwayat Produk', 'history', 'fa-history', '/{id}/history', 'get', 'history', false],
+    ['Ubah Status Produk', 'toggle', 'fa-toggle-on', '/{id}/toggle', 'post', 'toggleActive', false],
+    ['Hapus Produk', 'destroy', 'fa-trash', '/{id}/destroy', 'delete', 'destroy', false],
+] as [$title, $name, $icon, $path, $method, $function, $inSidebar]) {
+    add_route('admin', [
+        'title' => $title,
+        'name' => 'template-cloud-host.' . $name,
+        'icon' => $icon,
+        'path' => 'template-cloud-host' . $path,
+        'method' => $method,
+        'function' => $function,
+        'controller' => CloudAdminController::class,
+        'show_in_sidebar' => $inSidebar,
+    ]);
+}

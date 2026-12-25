@@ -1,85 +1,51 @@
-@extends('cms::backend.layout.app')
+@extends('cms::backend.layout.app', ['title' => 'Riwayat Cloud'])
 
-@section('title', 'History Pembelian Template')
+@php
+    $isInstall = $kind === 'pemasangan';
+    $filterTetap = array_filter(['produk' => request('produk'), 'klien' => $client?->id]);
+@endphp
+
+@section('cloud-action')
+    <div class="btn-group" role="group" aria-label="Jenis riwayat">
+        <a wire:navigate href="{{ route('template-cloud-host.activity', ['jenis' => 'pembelian'] + $filterTetap) }}" class="btn {{ $isInstall ? 'btn-light border' : 'btn-primary' }}" @if(!$isInstall) aria-current="page" @endif><i class="fa fa-shopping-cart"></i> Pembelian</a>
+        <a wire:navigate href="{{ route('template-cloud-host.activity', ['jenis' => 'pemasangan'] + $filterTetap) }}" class="btn {{ $isInstall ? 'btn-primary' : 'btn-light border' }}" @if($isInstall) aria-current="page" @endif><i class="fa fa-download"></i> Pemasangan</a>
+    </div>
+@endsection
 
 @section('content')
-<div class="content-header">
-    <div class="container-fluid">
-        <div class="row mb-2">
-            <div class="col-sm-6">
-                <h1 class="m-0">History Pembelian</h1>
+<div class="cloud">
+    @include('template-cloud-host::partials.head', ['active' => 'riwayat', 'heading' => $isInstall ? 'Riwayat Pemasangan' : 'Riwayat Pembelian',
+        'text' => $isInstall ? 'Dicatat setiap kali klien mengunduh berkas produk dari toko untuk dipasang.' : 'Semua tagihan yang dibuat klien untuk produk premium.'])
+
+    @if($ready || !$isInstall)
+        <div class="cloud-ringkas" data-cloud-ringkas aria-live="polite"></div>
+
+        <div class="cloud-kotak">
+            <div class="cloud-filter" data-cloud-filter>
+                <input type="hidden" name="klien" value="{{ $client?->id }}">
+                @include('template-cloud-host::partials.filter-select', ['label' => $isInstall ? 'Jenis pemasangan' : 'Status', 'name' => 'status', 'options' => $statuses])
+                @include('template-cloud-host::partials.filter-select', ['label' => 'Produk', 'name' => 'produk', 'options' => $products->pluck('name', 'id')])
+                @include('template-cloud-host::partials.filter-select', ['label' => 'Tipe produk', 'name' => 'tipe', 'options' => ['template' => 'Template', 'plugin' => 'Plugin']])
+                @include('template-cloud-host::partials.filter-dates', ['from' => 'Dari tanggal', 'to' => 'Sampai tanggal'])
+                <button type="button" class="btn btn-light border" data-cloud-reset>Hapus filter</button>
             </div>
-            <div class="col-sm-6">
-                <ol class="breadcrumb float-sm-right">
-                    <li class="breadcrumb-item"><a href="{{ route('template-cloud-host.index') }}">Template Cloud</a></li>
-                    <li class="breadcrumb-item active">History</li>
-                </ol>
-            </div>
+            @if($client)
+                <div class="cloud-chip">Klien: {{ $client->host }} <button type="button" data-cloud-lepas="klien" aria-label="Tampilkan semua klien">&times;</button></div>
+            @endif
+            <table class="table table-hover" data-cloud-tabel>
+                <thead><tr>
+                    @foreach($isInstall ? ['Tanggal', 'Klien', 'Produk', 'Versi', 'Jenis', 'IP'] : ['Tanggal', 'Klien', 'Produk', 'Tagihan', 'Jumlah', 'Status'] as $judul)<th>{{ $judul }}</th>@endforeach
+                </tr></thead>
+            </table>
         </div>
-    </div>
+    @endif
 </div>
-
-<section class="content">
-    <div class="container-fluid">
-        <div class="card">
-            <div class="card-header">
-                <h3 class="card-title">Template: <strong>{{ $template->name }}</strong></h3>
-                <div class="card-tools">
-                    <a href="{{ route('template-cloud-host.index') }}" class="btn btn-sm btn-secondary"><i class="fa fa-arrow-left"></i> Kembali</a>
-                </div>
-            </div>
-            <div class="card-body">
-                <div class="row mb-4">
-                    <div class="col-md-3">
-                        <img src="{{ $template->thumbnail_url }}" alt="Thumbnail" class="img-fluid rounded border">
-                    </div>
-                    <div class="col-md-9">
-                        <table class="table table-sm table-borderless">
-                            <tr><th width="150">Harga</th><td>Rp {{ number_format($template->price, 0, ',', '.') }}</td></tr>
-                            <tr><th>Total Penjualan</th><td>{{ $purchases->where('status', 'paid')->count() }}</td></tr>
-                            <tr><th>Total Pendapatan</th><td>Rp {{ number_format($purchases->where('status', 'paid')->sum('amount'), 0, ',', '.') }}</td></tr>
-                        </table>
-                    </div>
-                </div>
-
-                <table class="table table-bordered table-striped">
-                    <thead>
-                        <tr>
-                            <th>No</th>
-                            <th>Klien (Domain)</th>
-                            <th>Tanggal Transaksi</th>
-                            <th>Metode Pembayaran</th>
-                            <th>Status</th>
-                            <th>Jumlah (Rp)</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @forelse($purchases as $key => $purchase)
-                        <tr>
-                            <td>{{ $key + 1 }}</td>
-                            <td>{{ $purchase->client->domain ?? 'Unknown' }}</td>
-                            <td>{{ $purchase->created_at->format('d M Y H:i') }}</td>
-                            <td>{{ $purchase->payment_method ?? '-' }}</td>
-                            <td>
-                                @if($purchase->status == 'paid')
-                                    <span class="badge badge-success">Paid</span>
-                                @elseif($purchase->status == 'pending')
-                                    <span class="badge badge-warning">Pending</span>
-                                @else
-                                    <span class="badge badge-danger">{{ ucfirst($purchase->status) }}</span>
-                                @endif
-                            </td>
-                            <td>{{ number_format($purchase->amount, 0, ',', '.') }}</td>
-                        </tr>
-                        @empty
-                        <tr>
-                            <td colspan="6" class="text-center">Belum ada data transaksi untuk template ini.</td>
-                        </tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-</section>
+@include('template-cloud-host::partials.table-script', [
+    'url' => route('template-cloud-host.activity.data'),
+    'fixed' => ['jenis' => $kind],
+    'order' => [0, 'desc'],
+    'columns' => $isInstall
+        ? [['tanggal', true, false], ['klien', false, true], ['produk', false, true], ['versi', false, false], ['jenis', false, false], ['ip', false, true]]
+        : [['tanggal', true, false], ['klien', false, true], ['produk', false, true], ['tagihan', false, true], ['jumlah', true, false], ['status', false, false]],
+])
 @endsection
