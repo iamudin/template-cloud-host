@@ -105,8 +105,9 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         var judul = tombol.getAttribute('data-judul');
         var teks = tombol.getAttribute('data-teks') || '';
-        if (typeof window.swal === 'function') {
-            window.swal({ title: judul, text: teks, type: 'warning', showCancelButton: true, confirmButtonText: 'Ya, lanjutkan', cancelButtonText: 'Batal' }, function (ok) { if (ok) kirim(); });
+        var tanya = window.konfirmasi || window.swal;
+        if (typeof tanya === 'function') {
+            tanya({ title: judul, text: teks, type: 'warning', showCancelButton: true, confirmButtonText: 'Ya, lanjutkan', cancelButtonText: 'Batal' }, function (ok) { if (ok) kirim(); });
         } else if (window.confirm(judul + '\n' + teks)) kirim();
     });
 });
